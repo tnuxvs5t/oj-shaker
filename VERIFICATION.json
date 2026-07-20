@@ -1,0 +1,21 @@
+{
+  "version": "0.3.0",
+  "python_unit_tests": 9,
+  "fixture_generated_source_compiles": true,
+  "wheel_installs_in_clean_venv": true,
+  "real_header": {
+    "total_bytes": 101449,
+    "selected_units": 34,
+    "selected_bytes": 8761,
+    "selected_ratio": 0.08636,
+    "repair_rounds": 0,
+    "report_exactly_matches_typescript_v0_2": true
+  },
+  "semantic_verification": {
+    "brute_force_cases": 1000,
+    "differential_random_cases": 10000,
+    "full_digest": "9977174f8871c8fe",
+    "bundled_digest": "9977174f8871c8fe",
+    "result": "PASS"
+  }
+}

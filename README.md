@@ -1,191 +1,113 @@
-# oj-shaker
+# oj-shaker-X
 
-`oj-shaker` extracts a conservative symbol dependency closure from a **single C++ header library** and emits one standalone `.cpp` submission.
+`oj-shaker-X`（命令名 `ojx`）把完整的 C++23 OJ 程序及其源码可见依赖
+切成单个可提交文件。产物只允许标准 C++/C 头，不再依赖项目
+include 路径、第三方头、对象文件或外部二进制库。
 
-It is designed for competitive-programming headers such as `Nitori.h`: the library remains one physical file, while generated submissions contain only the custom functions, structs, aliases, concepts, variables, and macros that the program actually reaches.
+它不是整文件 include 装载器。当前主路径是：**真实预处理选分支，
+词法级声明分段，符号/宏闭包选依赖，隔离编译做门禁**。
 
-The implementation is pure Python and has **no runtime dependencies**.
+## 当前能力
 
-## What it does
+- 读取 `compile_commands.json` 的 `arguments` 或 POSIX `command` 字段；
+- 遵守工作目录、`-D/-U`、`-I/-iquote/-isystem` 和强制 include；
+- 由真实编译器处理宏 include、条件 include、include guard、循环和
+  故意重复的 X-macro 文件；
+- 忽略注释、普通/原始字符串中的伪符号，按平衡括号切分 C++ 声明；
+- 从 `main`、可观测全局初始化和保守根出发，递归保留可达声明；
+- 递归切分 namespace 内部，仅为保留声明重建最小 namespace 包装；
+- 保守保留同名重载集，不靠字符串猜测重载解析；
+- 对函数/对象宏建立递归闭包，删除未使用 include guard 和配置宏；
+- 从保留代码的 STL 符号反推直接标准头，再用严格编译验证；
+- 拒绝 `bits/stdc++.h`、系统 API 头、编译器私有头、builtin、扩展类型和 pragma；
+- 删除外部 include/link 参数后，以 `-pedantic-errors` 隔离编译并链接；
+- 输出 include 边、声明/宏保留理由、来源区间、配置指纹、文件哈希和许可证；
+- `explain --why` 同时支持声明可达路径和 include 路径；
+- 验证失败时不覆盖上一份有效产物。
+
+当前首个真实库验收是 NitoriSTL v3 的 `nreverse(nrange(4))`：在当前
+库版本中从 170 个声明段保留 8 个，标准头从 52 个缩到 5 个，
+生成文件约 3.2 KiB，并通过 `-std=c++23 -pedantic-errors` 编译与运行。
+
+## 构建
+
+```bash
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev
+```
+
+或：
+
+```bash
+cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/dev
+ctest --test-dir build/dev --output-on-failure
+```
+
+## 生成提交文件
+
+```bash
+build/dev/ojx shake \
+  --entry src/main.cpp \
+  --compdb build/compile_commands.json \
+  --output submission.cpp \
+  --vendor-root third_party
+```
+
+`--vendor-root` 可重复。第三方目录被构建系统通过 `-isystem` 加入时，
+必须显式授权；否则非标准 system header 会被拒绝。
+
+没有编译数据库时，`ojx` 退回 `c++ -std=c++23`，仅适合无额外宏和
+include 路径的入口：
+
+```bash
+build/dev/ojx shake --entry main.cpp --output submission.cpp
+```
+
+成功后同时得到产物和证据包：
 
 ```text
-main.cpp identifiers
-        ↓ exact lookup
-character trie: symbol → every provider unit
-        ↓
-maximum-insurance dependency closure
-        ↓
-original-order source emission
-        ↓
-g++ -fsyntax-only
-        ↓ bounded missing-name repair
-submit.cpp
+submission.cpp
+submission.cpp.map.json
 ```
 
-The parser is deliberately lexical rather than AST-based. It recognizes balanced top-level declarations and builds a string-level dependency graph.
+`.map.json` 不需提交到 OJ。
 
-### Maximum-insurance rules
-
-1. All declarations exporting the same name are retained. Overload resolution is never guessed.
-2. Every indexed identifier referenced by a selected unit adds all of its providers.
-3. A complete `#if ... #endif` region is atomic.
-4. Namespace bodies are atomic.
-5. Selecting a macro definition also retains its matching later `#undef`.
-6. Compiler diagnostics may add omitted indexed symbols, followed by another full closure pass.
-7. Source order is never changed.
-
-## STL boundary
-
-`oj-shaker` does **not** process the standard library:
-
-- `#include <bits/stdc++.h>` and other angle-bracket includes are retained verbatim.
-- STL declarations are not indexed.
-- Names such as `vector`, `sort`, `optional`, and `integral` do not participate in the custom dependency graph.
-- Only declarations physically defined in the supplied header can become providers.
-
-## Installation
-
-Python 3.10 or newer is required. Compiler verification requires a C++ compiler such as `g++`.
+## 解释依赖
 
 ```bash
-pipx install .
+build/dev/ojx explain \
+  --entry src/main.cpp \
+  --compdb build/compile_commands.json \
+  --vendor-root third_party \
+  --why nrange
 ```
-
-or:
-
-```bash
-python -m pip install .
-```
-
-Two equivalent commands are installed:
 
 ```text
-oj-shake
-nitori-shake
+declaration dependency: nrange
+  [root] src/main.cpp:3-8 defines main [entry point main]
+    -> nrange => third_party/view.hpp:62-64 defines nrange [referenced symbol nrange]
 ```
 
-The second name is retained for compatibility with the original TypeScript implementation.
-
-## Usage
+## 单独审计
 
 ```bash
-oj-shake \
-  --header ~/Nitori.h \
-  --main main.cpp \
-  --output submit.cpp \
-  --report submit.report.json \
-  --verbose
+build/dev/ojx audit submission.cpp
 ```
 
-The default public-symbol prefix is `n`. Repeat `--prefix` to index multiple naming families:
+`audit` 只做静态标准性检查；`shake` 还会执行隔离编译和链接门禁。
 
-```bash
-oj-shake --header Lib.h --main main.cpp \
-  --prefix n --prefix k \
-  -o submit.cpp
-```
+## 明确边界
 
-Disable prefix filtering when the header does not use a dedicated naming convention:
+- C++ Modules 和 PCH；
+- 只有 `.a/.so/.dll`、没有源码的依赖；
+- 需要独立实现 `.cpp` 的多翻译单元库；
+- 自动把 POSIX、CUDA、OpenMP 等 API 改写成 STL；
+- 任意宏配置都有效的“全分支万能包”；
+- 需要完整 C++ AST 才能区分的精确重载选择；
+- 对所有输入的形式化语义等价证明。当前保证是具体配置下的词法闭包
+  + 编译/链接门禁，关键 fixture 另做差分运行。
 
-```bash
-oj-shake --header Lib.h --main main.cpp --all-symbols -o submit.cpp
-```
-
-Useful options:
-
-```text
---compiler <path>       syntax-check compiler; default: g++
---std <dialect>         C++ dialect; default: c++23
---repair-rounds <n>     compiler-guided repairs; default: 4
---no-check              skip compiler verification
---no-line               omit #line before main.cpp
---report <path>         write the selection report as JSON
--v, --verbose           print seed and closure statistics
-```
-
-The include written in `main.cpp` must match the supplied header filename. For example, `#include "Nitori.h"` should be paired with a file named `Nitori.h`.
-
-## Python API
-
-```python
-from pathlib import Path
-from oj_shaker import BuildOptions, bundle_single_header
-
-header = Path("Nitori.h")
-main = Path("main.cpp")
-
-result = bundle_single_header(
-    header.read_text(encoding="utf-8"),
-    main.read_text(encoding="utf-8"),
-    str(header.resolve()),
-    str(main.resolve()),
-    BuildOptions(prefixes=("n",), compiler="g++", std="c++23"),
-)
-
-Path("submit.cpp").write_text(result.source, encoding="utf-8")
-print(result.report.to_dict())
-```
-
-## Recognized source structure
-
-The top-level splitter handles:
-
-- logical multiline preprocessor directives;
-- nested conditional-preprocessor regions;
-- macros and matching `#undef`;
-- templates attached to declarations;
-- functions and global variables;
-- aliases and concepts;
-- structs, classes, unions, and enums;
-- namespace blocks;
-- top-level `requires requires(...) { ... }` expressions;
-- lambda initializers through their terminating semicolon.
-
-## Correctness boundary
-
-This is not a C++ semantic analyzer. It does not interpret:
-
-- overload selection;
-- ADL and member lookup;
-- template instantiation;
-- concept satisfaction;
-- preprocessor branch truth;
-- dead code inside one function or type.
-
-The conservative closure and compiler-repair loop are designed around that limitation. If generated code fails and diagnostics do not expose a missing indexed name, generation stops instead of silently emitting the entire header.
-
-## Verification
-
-The included test suite covers:
-
-- transitive custom-symbol closure;
-- STL exclusion;
-- macro definition/finalizer lifetime;
-- same-name overload insurance groups;
-- token-paste dependency repair;
-- template default-argument boundaries;
-- lambda initializer boundaries;
-- `requires`-expression boundaries;
-- report-schema compatibility;
-- compilation of generated source.
-
-Run it with:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-The Python rewrite was additionally checked against a 101,449-byte real `Nitori.h` integration case. It reproduced the original v0.2 result exactly: 34 selected units, 8,761 selected library bytes, zero repair rounds, 1,000 brute-force cases passed, and an identical digest across 10,000 differential random cases.
-
-## Project layout
-
-```text
-src/oj_shaker/       package and CLI implementation
-tests/               self-contained regression suite
-examples/            example consumer source
-.github/workflows/   Python 3.10–3.13 CI
-```
-
-## License
-
-MIT.
+详见 [semantic contract](docs/contract.md)、[architecture](docs/architecture.md) 和
+[testing](docs/testing.md)。

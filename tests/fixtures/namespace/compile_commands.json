@@ -1,0 +1,7 @@
+[
+  {
+    "directory": ".",
+    "file": "main.cpp",
+    "command": "g++ -std=c++23 -I 'include' -c 'main.cpp' -o 'main.o'"
+  }
+]

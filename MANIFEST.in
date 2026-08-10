@@ -1,6 +1,0 @@
-include README.md LICENSE CHANGELOG.md
-recursive-include tests *.py *.h *.cpp
-recursive-include examples *.cpp
-
-include CONTRIBUTING.md
-include VERIFICATION.json

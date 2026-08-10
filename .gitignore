@@ -1,11 +1,5 @@
-__pycache__/
-*.py[cod]
-*.egg-info/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.venv/
-build/
-dist/
-*.cpp.out
-*.report.json
+/build/
+*.ojx-tmp-*
+*.ojx-backup-*
+*.verify-executable
+

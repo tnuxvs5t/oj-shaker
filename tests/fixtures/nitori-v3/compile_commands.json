@@ -1,0 +1,15 @@
+[
+  {
+    "directory": ".",
+    "file": "main.cpp",
+    "arguments": [
+      "g++",
+      "-std=c++23",
+      "-Icompat",
+      "-c",
+      "main.cpp",
+      "-o",
+      "main.o"
+    ]
+  }
+]

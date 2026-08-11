@@ -1,0 +1,7 @@
+[
+  {
+    "directory": ".",
+    "file": "main.cpp",
+    "command": "g++ -std=c++23 -DENABLE_ADVANCED=1 -isystem 'include' -c 'main.cpp' -o 'main.o'"
+  }
+]

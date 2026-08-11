@@ -1,0 +1,14 @@
+[
+  {
+    "directory": ".",
+    "file": "main.cpp",
+    "arguments": [
+      "g++",
+      "-std=c++23",
+      "-Iinclude",
+      "-c",
+      "main.cpp"
+    ]
+  }
+]
+

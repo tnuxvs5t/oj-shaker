@@ -1,0 +1,2 @@
+Fixture licence for oj-shaker-X tests. Not a third-party distribution licence.
+

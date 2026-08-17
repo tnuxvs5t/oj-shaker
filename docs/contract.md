@@ -15,7 +15,7 @@ branches become usable after changing macros.
 2. every active include is classified as standard, embedded, or unsupported;
 3. the retained declaration and macro closure has no unresolved non-standard
    include;
-4. the artifact passes the portability audit;
+4. the artifact passes the selected ISO or compiler-profile portability audit;
 5. it compiles and links without project/vendor include directories, objects,
    archives, shared libraries, or external linker flags.
 
@@ -56,12 +56,22 @@ Not supported:
 - arbitrary-profile bundles;
 - slicing inside a class/function body.
 
-## 5. Standard-only meaning
+## 5. Dependency and language portability
 
 The artifact may include public standard C++ headers and standard C
 compatibility headers. It may not include `bits/stdc++.h`, compiler-private or
 operating-system headers, or third-party headers. Embedded third-party source is
-allowed only when its retained code passes the same portability audit.
+allowed only when its retained code passes the same selected portability audit.
+
+`--portability iso` rejects compiler-extension tokens and directives and adds
+`-pedantic-errors` to isolated verification. `--portability profile` keeps the
+same standard-header and self-contained-dependency boundary, but permits language
+extensions accepted by the concrete compile command after external include/link
+inputs are removed. Encountered extension tokens are evidence, not silently erased.
+
+Non-reproducible built-in macros such as `__DATE__`, `__TIME__`, and `__COUNTER__`
+are rejected in both modes. Profile mode is therefore compiler-bound, not an escape
+hatch from dependency closure or transactional verification.
 
 Standard-header inference is only a size optimization. Verification failure
 causes regeneration with all active public standard includes preserved; the
@@ -77,5 +87,6 @@ The tool never labels an uncompiled artifact ready to submit.
 
 The sidecar map records scanned/retained files, hashes, output spans, declaration
 and macro decisions, the actual dependency backend, standard-header policy,
-standard headers, include edges, compile-profile hash, and detected licence
-files. The user remains responsible for redistribution terms.
+standard headers, include edges, compile-profile hash, selected portability policy,
+encountered compiler extensions, and detected licence files. The user remains
+responsible for redistribution terms.

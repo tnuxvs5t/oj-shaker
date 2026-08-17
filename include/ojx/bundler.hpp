@@ -11,10 +11,16 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+struct AuditResult {
+    std::vector<std::string> compiler_extensions;
+};
+
 BundleResult make_bundle(const ShakeOptions& options,
                          const CompileCommand& command);
 
-void audit_bundle(const std::string& text);
+AuditResult audit_bundle(
+    const std::string& text,
+    PortabilityPolicy portability_policy = PortabilityPolicy::iso);
 
 void verify_bundle(const ShakeOptions& options,
                    const CompileCommand& command,

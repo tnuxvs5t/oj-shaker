@@ -2,7 +2,9 @@
 
 `oj-shaker-X`（命令名 `ojx`）把完整的 C++23 OJ 程序及其源码可见依赖
 切成单个可提交文件。产物只允许标准 C++/C 头，不再依赖项目
-include 路径、第三方头、对象文件或外部二进制库。
+include 路径、第三方头、对象文件或外部二进制库。语言层默认执行 ISO
+严格审计；竞赛环境可显式选择具体编译器配置，保留 `__int128`、builtin
+等已由该配置验证的扩展。
 
 它不是整文件 include 装载器。当前主路径是：**真实预处理选分支，
 词法级声明分段，Clang 解析声明引用，隔离编译做最终门禁**。没有
@@ -22,8 +24,9 @@ libclang 或 Clang 无法解析具体输入时，会自动退回保守 token 依
 - 对函数/对象宏建立递归闭包，删除未使用 include guard 和配置宏；
 - 从保留代码和来源文件反推直接标准头；候选验证失败时保留具体配置下
   的全部活动公共标准 include，再重新验证；
-- 拒绝 `bits/stdc++.h`、系统 API 头、编译器私有头、builtin、扩展类型和 pragma；
-- 删除外部 include/link 参数后，以 `-pedantic-errors` 隔离编译并链接；
+- 始终拒绝 `bits/stdc++.h`、系统 API 头、编译器私有头和非确定宏；
+- ISO 模式拒绝 builtin、扩展类型和 pragma，并以 `-pedantic-errors` 验证；
+- profile 模式记录编译器扩展证据，使用编译数据库中的真实编译器配置验证；
 - 输出 include 边、声明/宏保留理由、来源区间、配置指纹、文件哈希和许可证；
 - `explain --why` 同时支持声明可达路径和 include 路径；
 - 验证失败时不覆盖上一份有效产物。
@@ -68,6 +71,21 @@ build/dev/ojx shake \
   --vendor-root third_party
 ```
 
+默认 `--portability iso`。当提交目标就是编译数据库所描述的竞赛编译器时，
+可保留该编译器支持的语言扩展：
+
+```bash
+build/dev/ojx shake \
+  --entry src/main.cpp \
+  --compdb build/compile_commands.json \
+  --output submission.cpp \
+  --portability profile
+```
+
+profile 模式不会放宽 include 边界，也不会允许 `__DATE__`、`__TIME__`、
+`__COUNTER__` 等会破坏生成物可复现性的宏。它只把语言扩展的最终判断交给
+具体编译器配置，并把发现的扩展 token 写入 `.map.json`。
+
 `--vendor-root` 可重复。第三方目录被构建系统通过 `-isystem` 加入时，
 必须显式授权；否则非标准 system header 会被拒绝。
 
@@ -109,7 +127,7 @@ declaration dependency: nrange
 build/dev/ojx audit submission.cpp
 ```
 
-`audit` 只做静态标准性检查；`shake` 还会执行隔离编译和链接门禁。
+`audit` 只做 ISO 静态标准性检查；`shake` 还会执行隔离编译和链接门禁。
 
 ## 明确边界
 

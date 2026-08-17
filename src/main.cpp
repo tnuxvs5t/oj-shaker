@@ -20,15 +20,21 @@ namespace fs = std::filesystem;
 constexpr std::string_view usage_text =
     "usage:\n"
     "  ojx shake --entry FILE [--compdb FILE|DIR] --output FILE\n"
-    "            [--vendor-root DIR ...]\n"
+    "            [--vendor-root DIR ...] [--portability iso|profile]\n"
     "  ojx explain --entry FILE [--compdb FILE|DIR]\n"
-    "              [--vendor-root DIR ...] --why NAME\n"
+    "              [--vendor-root DIR ...] [--portability iso|profile] --why NAME\n"
     "  ojx audit FILE\n"
     "  ojx --help\n"
     "  ojx --version\n";
 
 [[noreturn]] void usage_error(const std::string& message) {
     throw std::runtime_error(message + "\n" + std::string(usage_text));
+}
+
+ojx::PortabilityPolicy parse_portability(std::string_view value) {
+    if (value == "iso") return ojx::PortabilityPolicy::iso;
+    if (value == "profile") return ojx::PortabilityPolicy::compiler_profile;
+    usage_error("unknown portability policy: " + std::string(value));
 }
 
 fs::path absolute_normalized(const fs::path& path) {
@@ -109,6 +115,10 @@ ojx::ShakeOptions parse_shake(int argc, char** argv) {
         else if (argument == "--compdb") options.compilation_database = take_path();
         else if (argument == "--output") options.output = take_path();
         else if (argument == "--vendor-root") options.vendor_roots.push_back(take_path());
+        else if (argument == "--portability") {
+            if (++index >= argc) usage_error("--portability needs iso or profile");
+            options.portability_policy = parse_portability(argv[index]);
+        }
         else usage_error("unknown shake option: " + std::string(argument));
     }
     if (options.entry.empty()) usage_error("shake requires --entry");
@@ -209,7 +219,9 @@ int run_shake(int argc, char** argv) {
               << " macro directives across "
               << bundle.embedded_files.size() << " scanned files and "
               << bundle.standard_headers.size() << " standard headers into "
-              << options.output << " (verified)\n";
+              << options.output << " (verified, portability="
+              << bundle.portability_policy << ", compiler extensions="
+              << bundle.compiler_extensions.size() << ")\n";
     return 0;
 }
 
@@ -225,6 +237,9 @@ int run_explain(int argc, char** argv) {
         if (argument == "--entry") options.entry = take_value();
         else if (argument == "--compdb") options.compilation_database = take_value();
         else if (argument == "--vendor-root") options.vendor_roots.emplace_back(take_value());
+        else if (argument == "--portability") {
+            options.portability_policy = parse_portability(take_value());
+        }
         else if (argument == "--why") needle = take_value();
         else usage_error("unknown explain option: " + std::string(argument));
     }
@@ -246,7 +261,7 @@ int run_explain(int argc, char** argv) {
 int main(int argc, char** argv) {
     try {
         if (argc == 2 && std::string_view(argv[1]) == "--version") {
-            std::cout << "oj-shaker-X 0.2.0-dev\n";
+            std::cout << "oj-shaker-X 0.3.0-dev\n";
             return 0;
         }
         if (argc == 2 && (std::string_view(argv[1]) == "--help" ||

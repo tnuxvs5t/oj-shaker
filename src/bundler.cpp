@@ -56,16 +56,29 @@ bool is_standard_header(std::string_view name) {
     return standard_headers().contains(std::string(name));
 }
 
-bool forbidden_portability_token(std::string_view token) {
+bool non_reproducible_token(std::string_view token) {
+    static const std::unordered_set<std::string> exact = {
+        "__BASE_FILE__", "__COUNTER__", "__DATE__", "__FILE_NAME__",
+        "__INCLUDE_LEVEL__", "__TIMESTAMP__", "__TIME__"
+    };
+    return exact.contains(std::string(token));
+}
+
+bool compiler_extension_token(std::string_view token) {
     static const std::unordered_set<std::string> exact = {
         "__asm", "__asm__", "asm", "__attribute", "__attribute__",
         "__declspec", "__extension__", "__float128", "__int128",
+        "__int128_t", "__uint128_t",
         "__restrict", "__restrict__", "__typeof", "__typeof__",
-        "__vector", "_Float128", "typeof", "__BASE_FILE__", "__COUNTER__",
-        "__DATE__", "__FILE_NAME__", "__INCLUDE_LEVEL__", "__TIMESTAMP__",
-        "__TIME__"
+        "__vector", "_Float128", "typeof"
     };
     return exact.contains(std::string(token)) || token.starts_with("__builtin_");
+}
+
+void record_unique(std::vector<std::string>& values, std::string value) {
+    if (std::find(values.begin(), values.end(), value) == values.end()) {
+        values.push_back(std::move(value));
+    }
 }
 
 std::string trim(std::string_view value) {
@@ -376,7 +389,8 @@ std::vector<std::string> preprocess_arguments(const CompileCommand& command,
 std::vector<std::string> verification_arguments(const CompileCommand& command,
                                                 const fs::path& entry,
                                                 const fs::path& bundle,
-                                                const fs::path& executable) {
+                                                const fs::path& executable,
+                                                PortabilityPolicy portability_policy) {
     const std::unordered_set<std::string> remove_flags = {
         "-c", "-S", "-E", "-M", "-MM", "-MD", "-MMD", "-MP", "-MG",
         "-fsyntax-only"
@@ -424,7 +438,9 @@ std::vector<std::string> verification_arguments(const CompileCommand& command,
         }
         result.push_back(argument);
     }
-    result.push_back("-pedantic-errors");
+    if (portability_policy == PortabilityPolicy::iso) {
+        result.push_back("-pedantic-errors");
+    }
     result.push_back("-x");
     result.push_back("c++");
     result.push_back(normalized(bundle).string());
@@ -476,7 +492,9 @@ std::uint64_t fnv1a(std::string_view text) {
     return value;
 }
 
-void audit_portability_tokens(std::string_view text) {
+AuditResult audit_portability_tokens(std::string_view text,
+                                     PortabilityPolicy portability_policy) {
+    AuditResult result;
     bool block_comment = false;
     std::string raw_delimiter;
     std::size_t line = 1;
@@ -485,7 +503,7 @@ void audit_portability_tokens(std::string_view text) {
         if (!raw_delimiter.empty()) {
             const std::string closing = ")" + raw_delimiter + "\"";
             const std::size_t found = text.find(closing, position);
-            if (found == std::string_view::npos) return;
+            if (found == std::string_view::npos) return result;
             line += static_cast<std::size_t>(std::count(
                 text.begin() + static_cast<std::ptrdiff_t>(position),
                 text.begin() + static_cast<std::ptrdiff_t>(found + closing.size()), '\n'));
@@ -495,7 +513,7 @@ void audit_portability_tokens(std::string_view text) {
         }
         if (block_comment) {
             const std::size_t found = text.find("*/", position);
-            if (found == std::string_view::npos) return;
+            if (found == std::string_view::npos) return result;
             line += static_cast<std::size_t>(std::count(
                 text.begin() + static_cast<std::ptrdiff_t>(position),
                 text.begin() + static_cast<std::ptrdiff_t>(found + 2), '\n'));
@@ -506,7 +524,7 @@ void audit_portability_tokens(std::string_view text) {
         if (position + 1 < text.size() && text[position] == '/' &&
             text[position + 1] == '/') {
             const std::size_t newline = text.find('\n', position + 2);
-            if (newline == std::string_view::npos) return;
+            if (newline == std::string_view::npos) return result;
             position = newline;
             continue;
         }
@@ -553,15 +571,26 @@ void audit_portability_tokens(std::string_view text) {
                 ++position;
             }
             const std::string_view token = text.substr(begin, position - begin);
-            if (forbidden_portability_token(token)) {
+            if (non_reproducible_token(token)) {
                 throw std::runtime_error(
-                    "standard-only audit rejected non-reproducible or compiler-extension token '" +
+                    "reproducibility audit rejected token '" +
                     std::string(token) + "' at output line " + std::to_string(line));
+            }
+            if (compiler_extension_token(token)) {
+                if (portability_policy == PortabilityPolicy::iso) {
+                    throw std::runtime_error(
+                        "ISO portability audit rejected compiler-extension token '" +
+                        std::string(token) + "' at output line " +
+                        std::to_string(line) +
+                        "; use --portability profile only when the target compiler profile is authoritative");
+                }
+                record_unique(result.compiler_extensions, std::string(token));
             }
             continue;
         }
         ++position;
     }
+    return result;
 }
 
 std::string json_escape(std::string_view value) {
@@ -989,11 +1018,16 @@ BundleResult make_bundle(const ShakeOptions& options,
     result.retained_macros = static_cast<std::size_t>(std::count_if(
         result.macro_slices.begin(), result.macro_slices.end(),
         [](const MacroSlice& macro) { return macro.retained; }));
-    audit_bundle(result.text);
+    result.portability_policy = options.portability_policy == PortabilityPolicy::iso
+        ? "iso" : "compiler-profile";
+    result.compiler_extensions =
+        audit_bundle(result.text, options.portability_policy).compiler_extensions;
     return result;
 }
 
-void audit_bundle(const std::string& text) {
+AuditResult audit_bundle(const std::string& text,
+                         PortabilityPolicy portability_policy) {
+    AuditResult result;
     LexicalState lexical;
     std::size_t begin = 0;
     while (begin <= text.size()) {
@@ -1009,17 +1043,29 @@ void audit_bundle(const std::string& text) {
                 }
             }
             const std::string_view directive = directive_word(line);
-            if (directive == "import" || directive == "pragma" ||
-                directive == "ident" || directive == "sccs") {
+            if (directive == "import") {
                 throw std::runtime_error(
                     "standard-only audit rejected compiler directive: " + trim(line));
+            }
+            if (directive == "pragma" || directive == "ident" ||
+                directive == "sccs") {
+                if (portability_policy == PortabilityPolicy::iso) {
+                    throw std::runtime_error(
+                        "ISO portability audit rejected compiler directive: " + trim(line));
+                }
+                record_unique(result.compiler_extensions,
+                              "#" + std::string(directive));
             }
         }
         lexical.observe(line);
         if (newline == std::string::npos) break;
         begin = newline + 1;
     }
-    audit_portability_tokens(text);
+    AuditResult tokens = audit_portability_tokens(text, portability_policy);
+    for (std::string& token : tokens.compiler_extensions) {
+        record_unique(result.compiler_extensions, std::move(token));
+    }
+    return result;
 }
 
 void verify_bundle(const ShakeOptions& options,
@@ -1032,11 +1078,12 @@ void verify_bundle(const ShakeOptions& options,
     }
     std::ostringstream buffer;
     buffer << input.rdbuf();
-    audit_bundle(buffer.str());
+    (void)audit_bundle(buffer.str(), options.portability_policy);
 
     const fs::path executable = bundle_path.string() + ".verify-executable";
     const std::vector<std::string> arguments = verification_arguments(
-        command, options.entry, bundle_path, executable);
+        command, options.entry, bundle_path, executable,
+        options.portability_policy);
     const ProcessResult process = run_process(arguments, command.directory);
     std::error_code ignored;
     fs::remove(executable, ignored);
@@ -1114,6 +1161,14 @@ void write_source_map(const fs::path& path,
            << json_escape(result.declaration_dependency_policy) << "\",\n"
            << "  \"semantic_backend\": \""
            << json_escape(result.semantic_backend) << "\",\n"
+           << "  \"portability_policy\": \""
+           << json_escape(result.portability_policy) << "\",\n"
+           << "  \"compiler_extensions\": [";
+    for (std::size_t index = 0; index < result.compiler_extensions.size(); ++index) {
+        output << (index == 0 ? "\n" : ",\n") << "    \""
+               << json_escape(result.compiler_extensions[index]) << "\"";
+    }
+    output << (result.compiler_extensions.empty() ? "" : "\n  ") << "],\n"
            << "  \"dependencies\": [";
     for (std::size_t index = 0; index < result.dependencies.size(); ++index) {
         const DependencyEdge& edge = result.dependencies[index];

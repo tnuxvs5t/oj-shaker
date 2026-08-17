@@ -1,6 +1,6 @@
 add_test(NAME ojx_version COMMAND ojx --version)
 set_tests_properties(ojx_version PROPERTIES
-    PASS_REGULAR_EXPRESSION "oj-shaker-X 0.2.0-dev"
+    PASS_REGULAR_EXPRESSION "oj-shaker-X 0.3.0-dev"
 )
 
 add_test(NAME ojx_help COMMAND ojx --help)
@@ -245,6 +245,26 @@ add_test(NAME ojx_reject_compiler_extension
 )
 set_tests_properties(ojx_reject_compiler_extension PROPERTIES
     WILL_FAIL TRUE
+)
+
+set(OJX_PROFILE_EXTENSION_BUNDLE
+    "${CMAKE_CURRENT_BINARY_DIR}/profile-extension-submission.cpp")
+add_test(NAME ojx_bundle_profile_compiler_extension
+    COMMAND ojx shake
+        --entry "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/unsupported-extension/main.cpp"
+        --output "${OJX_PROFILE_EXTENSION_BUNDLE}"
+        --portability profile
+)
+set_tests_properties(ojx_bundle_profile_compiler_extension PROPERTIES
+    FIXTURES_SETUP ojx_profile_extension_bundle
+)
+add_test(NAME ojx_assert_profile_compiler_extension
+    COMMAND "${CMAKE_COMMAND}"
+        -DBUNDLE=${OJX_PROFILE_EXTENSION_BUNDLE}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/assert_profile_extension.cmake"
+)
+set_tests_properties(ojx_assert_profile_compiler_extension PROPERTIES
+    FIXTURES_REQUIRED ojx_profile_extension_bundle
 )
 
 add_test(NAME ojx_reject_binary_dependency

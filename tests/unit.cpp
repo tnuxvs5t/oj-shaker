@@ -53,11 +53,32 @@ int main() {
             [] { ojx::audit_bundle("__int128 value = 0;\n"); },
             "audit accepted a non-standard integer type");
         require_throws(
+            [] { ojx::audit_bundle("__int128_t value = 0;\n"); },
+            "audit accepted a typedef spelling of a non-standard integer type");
+        const ojx::AuditResult profile_extensions = ojx::audit_bundle(
+            "__int128 value = 0; __uint128_t other = 1;\n",
+            ojx::PortabilityPolicy::compiler_profile);
+        require(profile_extensions.compiler_extensions ==
+                    std::vector<std::string>({"__int128", "__uint128_t"}),
+                "profile audit did not preserve compiler-extension evidence");
+        require_throws(
             [] { ojx::audit_bundle("const char* built = __DATE__;\n"); },
             "audit accepted a non-reproducible date macro");
         require_throws(
+            [] {
+                ojx::audit_bundle("const char* built = __DATE__;\n",
+                                  ojx::PortabilityPolicy::compiler_profile);
+            },
+            "profile audit accepted a non-reproducible date macro");
+        require_throws(
             [] { ojx::audit_bundle("#pragma GCC optimize(\"O3\")\n"); },
             "audit accepted a compiler pragma");
+        const ojx::AuditResult profile_pragma = ojx::audit_bundle(
+            "#pragma GCC optimize(\"O3\")\n",
+            ojx::PortabilityPolicy::compiler_profile);
+        require(profile_pragma.compiler_extensions ==
+                    std::vector<std::string>({"#pragma"}),
+                "profile audit did not preserve compiler-directive evidence");
         require_throws(
             [] { ojx::audit_bundle("#  pragma once\n"); },
             "audit accepted a spaced compiler pragma");

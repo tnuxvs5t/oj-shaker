@@ -24,6 +24,11 @@ enum class DeclarationDependencyPolicy {
     token
 };
 
+enum class PortabilityPolicy {
+    iso,
+    compiler_profile
+};
+
 struct ShakeOptions {
     fs::path entry;
     fs::path compilation_database;
@@ -32,6 +37,7 @@ struct ShakeOptions {
     StandardHeaderPolicy standard_header_policy = StandardHeaderPolicy::inferred;
     DeclarationDependencyPolicy declaration_dependency_policy =
         DeclarationDependencyPolicy::semantic;
+    PortabilityPolicy portability_policy = PortabilityPolicy::iso;
 };
 
 struct SourceSpan {
@@ -78,6 +84,8 @@ struct BundleResult {
     std::string standard_header_policy = "inferred";
     std::string declaration_dependency_policy = "semantic";
     std::string semantic_backend;
+    std::string portability_policy = "iso";
+    std::vector<std::string> compiler_extensions;
     std::vector<DependencyEdge> dependencies;
     std::vector<std::string> diagnostics;
     std::vector<std::string> preprocess_arguments;

@@ -13,7 +13,7 @@ entry + compile_commands.json
   -> declaration + macro reachability closure
   -> recursive namespace reconstruction
   -> direct standard-header candidate
-  -> standard-only audit
+  -> standard dependency audit + selected language portability policy
   -> isolated compile and link
        -> preserve active public standard includes on header failure
        -> conservative token graph on semantic-candidate failure
@@ -88,9 +88,11 @@ or include-only headers without implementing a standard-library AST analyzer.
 
 The original compile command is sanitized by removing project/third-party
 include paths, replayed macro flags, forced includes, object/archive/shared
-library inputs, and linker flags. Verification adds `-pedantic-errors`, compiles
-the artifact as C++, and links a complete executable. This catches unresolved
-non-header implementations and incomplete standard-header inference.
+library inputs, and linker flags. ISO verification adds `-pedantic-errors`;
+compiler-profile verification deliberately keeps the concrete compiler's own
+extension policy. Both compile the artifact as C++ and link a complete executable.
+This catches unresolved non-header implementations and incomplete standard-header
+inference.
 
 The original compiler remains both preprocessing oracle and final gate. Clang is
 a precision provider, never the final truth: a semantic candidate that still

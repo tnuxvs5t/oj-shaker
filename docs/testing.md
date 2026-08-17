@@ -16,6 +16,8 @@ The suite protects semantics, not only CLI exit codes.
   evidence that the latter took the verified preserve-active fallback;
 - dead declarations removed from inside the same namespace;
 - dead compiler-extension code removed before portability audit;
+- reachable compiler-extension code rejected in ISO mode but retained, recorded and
+  verified in compiler-profile mode;
 - required X-macro history retained while unused guards/config macros disappear;
 - generated artifact compilation, linking, execution, and differential output;
 - format-2 evidence, licence discovery, include explanation, and declaration
@@ -24,7 +26,7 @@ The suite protects semantics, not only CLI exit codes.
 
 ## Negative fixtures
 
-- POSIX/system headers, compiler extension types, pragmas, and builtins;
+- POSIX/system headers; compiler extension types, pragmas, and builtins in ISO mode;
 - binary-only unresolved symbols;
 - system-classified vendor dependencies without `--vendor-root`;
 - verification failure preserving the previous artifact;

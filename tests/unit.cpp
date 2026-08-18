@@ -115,6 +115,27 @@ int main() {
         require(sliced.text.find("struct dead_box") == std::string::npos,
                 "identifiers inside a string literal created a false dependency");
 
+        const std::string constrained_input =
+            "#line 1 \"/tmp/ojx-constrained.cpp\"\n"
+            "template<class V>\n"
+            "requires requires(V& value) { value.inverse(value[0]); }\n"
+            "constexpr int dead_constrained(V&) { return 9; }\n"
+            "template<class A> constexpr int kept_template(A) { return 7; }\n"
+            "int main() { return kept_template(0) == 7 ? 0 : 1; }\n";
+        for (const ojx::DeclarationDependencyPolicy policy : {
+                 ojx::DeclarationDependencyPolicy::semantic,
+                 ojx::DeclarationDependencyPolicy::token}) {
+            const ojx::SliceResult constrained = ojx::slice_translation_unit(
+                constrained_input, "/tmp/ojx-constrained.cpp", {},
+                ojx::StandardHeaderPolicy::inferred, policy);
+            require(constrained.text.find("kept_template") != std::string::npos,
+                    "slicer dropped a reachable template after a requires-expression");
+            require(constrained.text.find("dead_constrained") == std::string::npos,
+                    "slicer retained an unreachable constrained template");
+            require(constrained.text.find("requires requires") == std::string::npos,
+                    "slicer emitted an orphan requires-expression template head");
+        }
+
         const std::string overload_input =
             "#line 1 \"/tmp/ojx-overload.cpp\"\n"
             "int pick(int x) { return x; }\n"

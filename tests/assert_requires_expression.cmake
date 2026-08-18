@@ -1,0 +1,16 @@
+if(NOT EXISTS "${BUNDLE}")
+    message(FATAL_ERROR "requires-expression bundle does not exist: ${BUNDLE}")
+endif()
+
+file(READ "${BUNDLE}" CONTENT)
+string(FIND "${CONTENT}" "kept_template" KEPT_POSITION)
+if(KEPT_POSITION EQUAL -1)
+    message(FATAL_ERROR "reachable template after requires-expression is missing")
+endif()
+
+foreach(FORBIDDEN "dead_constrained" "requires requires")
+    string(FIND "${CONTENT}" "${FORBIDDEN}" POSITION)
+    if(NOT POSITION EQUAL -1)
+        message(FATAL_ERROR "unreachable constrained declaration fragment survived: ${FORBIDDEN}")
+    endif()
+endforeach()

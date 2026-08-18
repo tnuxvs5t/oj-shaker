@@ -394,6 +394,25 @@ std::vector<LineOrigin> origins_by_line(std::string_view text) {
     return result;
 }
 
+bool opens_requires_expression(const std::vector<Token>& tokens,
+                               std::size_t declaration_begin,
+                               std::size_t open_brace) {
+    if (open_brace == declaration_begin) return false;
+    const std::size_t previous = open_brace - 1;
+    if (tokens[previous].text == "requires") return true;
+    if (tokens[previous].text != ")") return false;
+
+    int parentheses = 0;
+    for (std::size_t index = open_brace; index-- > declaration_begin;) {
+        if (tokens[index].text == ")") {
+            ++parentheses;
+        } else if (tokens[index].text == "(" && --parentheses == 0) {
+            return index > declaration_begin && tokens[index - 1].text == "requires";
+        }
+    }
+    return false;
+}
+
 std::vector<Segment> split_segments(const std::vector<Token>& tokens,
                                     const std::vector<LineOrigin>& origins,
                                     std::string_view text) {
@@ -402,6 +421,7 @@ std::vector<Segment> split_segments(const std::vector<Token>& tokens,
                            const std::vector<std::string>& namespace_openings) -> void {
         std::optional<std::size_t> start;
         std::optional<std::size_t> pending_close;
+        bool top_level_brace_continues_declaration = false;
         int braces = 0, parentheses = 0, brackets = 0;
 
         auto finish = [&](std::size_t token_end) {
@@ -455,6 +475,7 @@ std::vector<Segment> split_segments(const std::vector<Token>& tokens,
             }
             start.reset();
             pending_close.reset();
+            top_level_brace_continues_declaration = false;
         };
 
         for (std::size_t index = range_begin; index < range_end; ++index) {
@@ -468,10 +489,19 @@ std::vector<Segment> split_segments(const std::vector<Token>& tokens,
             else if (token == ")") parentheses = std::max(0, parentheses - 1);
             else if (token == "[") ++brackets;
             else if (token == "]") brackets = std::max(0, brackets - 1);
-            else if (token == "{") ++braces;
+            else if (token == "{") {
+                if (braces == 0 && parentheses == 0 && brackets == 0) {
+                    top_level_brace_continues_declaration =
+                        opens_requires_expression(tokens, *start, index);
+                }
+                ++braces;
+            }
             else if (token == "}") {
                 braces = std::max(0, braces - 1);
-                if (braces == 0 && parentheses == 0 && brackets == 0) pending_close = index;
+                if (braces == 0 && parentheses == 0 && brackets == 0) {
+                    if (!top_level_brace_continues_declaration) pending_close = index;
+                    top_level_brace_continues_declaration = false;
+                }
             } else if (token == ";" && braces == 0 && parentheses == 0 && brackets == 0) {
                 finish(index);
             }

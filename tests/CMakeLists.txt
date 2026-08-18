@@ -215,6 +215,43 @@ set_tests_properties(ojx_run_namespace_slice PROPERTIES
     FIXTURES_REQUIRED ojx_namespace_executable
 )
 
+set(OJX_REQUIRES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/requires-expression")
+set(OJX_REQUIRES_HEADER "${CMAKE_CURRENT_BINARY_DIR}/requires-expression-submission.h")
+set(OJX_REQUIRES_EXE "${CMAKE_CURRENT_BINARY_DIR}/requires-expression-submission")
+
+add_test(NAME ojx_bundle_requires_expression
+    COMMAND ojx shake
+        --entry "${OJX_REQUIRES_DIR}/main.cpp"
+        --compdb "${OJX_REQUIRES_DIR}/compile_commands.json"
+        --output "${OJX_REQUIRES_HEADER}"
+)
+set_tests_properties(ojx_bundle_requires_expression PROPERTIES
+    PASS_REGULAR_EXPRESSION "verified"
+    FIXTURES_SETUP ojx_requires_expression_bundle
+)
+
+add_test(NAME ojx_audit_requires_expression
+    COMMAND "${CMAKE_COMMAND}" -DBUNDLE=${OJX_REQUIRES_HEADER}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/assert_requires_expression.cmake"
+)
+set_tests_properties(ojx_audit_requires_expression PROPERTIES
+    FIXTURES_REQUIRED ojx_requires_expression_bundle
+)
+
+add_test(NAME ojx_compile_requires_expression
+    COMMAND "${CMAKE_CXX_COMPILER}" -std=c++23 -pedantic-errors -x c++
+        "${OJX_REQUIRES_HEADER}" -o "${OJX_REQUIRES_EXE}"
+)
+set_tests_properties(ojx_compile_requires_expression PROPERTIES
+    FIXTURES_REQUIRED ojx_requires_expression_bundle
+    FIXTURES_SETUP ojx_requires_expression_executable
+)
+
+add_test(NAME ojx_run_requires_expression COMMAND "${OJX_REQUIRES_EXE}")
+set_tests_properties(ojx_run_requires_expression PROPERTIES
+    FIXTURES_REQUIRED ojx_requires_expression_executable
+)
+
 find_program(OJX_CLANG_TIDY_EXECUTABLE
     NAMES clang-tidy
     HINTS "$ENV{HOME}/Qt/Tools/QtCreator/libexec/qtcreator/clang/bin"
